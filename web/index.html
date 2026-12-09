@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Job Swipe">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Job Swipe</title>
+<script src="config.js"></script>
+<style>
+  :root {
+    --bg: #f4f5f7; --surface: #ffffff; --surface-2: #eef0f3; --text: #14161a; --muted: #6b7280; --line: #e2e5ea;
+    --apply: #16a34a; --skip: #dc2626; --later: #d97706; --accent: #2563eb; --shadow: 0 10px 30px rgba(15, 17, 21, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --surface: #191c22; --surface-2: #222630; --text: #eef0f4; --muted: #9aa1ad; --line: #2b303b;
+      --apply: #22c55e; --skip: #f87171; --later: #fbbf24; --accent: #60a5fa; --shadow: 0 10px 30px rgba(0, 0, 0, .45);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overscroll-behavior: none; }
+  body { font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  a { color: var(--accent); }
+  .app { position: fixed; inset: 0; display: flex; flex-direction: column;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 16px 6px; }
+  header h1 { font-size: 22px; margin: 0; flex: 1; letter-spacing: -.01em; }
+  .pill { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+  .icon-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); }
+  .banner { margin: 0 16px 6px; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: var(--surface-2); color: var(--muted); }
+  .banner.warn { color: var(--later); }
+  main { flex: 1; position: relative; overflow: hidden; }
+  .view { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px 24px; }
+  .view[hidden] { display: none; }
+  nav { display: flex; border-top: 1px solid var(--line); background: var(--surface);
+        padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; padding: 8px 0 6px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
+  nav button svg { width: 24px; height: 24px; }
+  nav button.on { color: var(--accent); }
+  .badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+           background: var(--skip); color: #fff; font-size: 11px; line-height: 18px; font-weight: 600; }
+  /* swipe deck */
+  #swipe { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; }
+  .deck { position: relative; flex: 1; margin-top: 4px; touch-action: none; }
+  .card { position: absolute; inset: 0; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow);
+          padding: 20px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; will-change: transform;
+          user-select: none; -webkit-user-select: none; }
+  /* cards underneath are solid (no see-through text); only the next one shows its content */
+  .card.back1 { transform: translateY(10px) scale(.96); filter: brightness(.9); }
+  .card.back2 { transform: translateY(20px) scale(.92); filter: brightness(.8); }
+  .card.back2 > * { visibility: hidden; }
+  .card.anim { transition: transform .3s ease, opacity .3s ease; }
+  .score { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px;
+           font-weight: 700; font-size: 20px; color: #fff; background: var(--apply); flex: none; }
+  .score.mid { background: var(--later); } .score.low { background: var(--muted); }
+  .card-top { display: flex; gap: 12px; align-items: flex-start; }
+  .card h2 { margin: 0; font-size: 21px; line-height: 1.2; letter-spacing: -.01em; }
+  .company { color: var(--muted); font-size: 15px; margin-top: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12.5px; padding: 4px 9px; border-radius: 999px; background: var(--surface-2); }
+  .chip.warn { color: var(--skip); }
+  .why { font-size: 14.5px; flex: 1; overflow: hidden; mask-image: linear-gradient(#000 80%, transparent); -webkit-mask-image: linear-gradient(#000 80%, transparent); }
+  .why p { margin: 0 0 8px; }
+  .why .flags { color: var(--skip); }
+  .hint { font-size: 12px; color: var(--muted); text-align: center; }
+  .stamp { position: absolute; top: 110px; padding: 4px 12px; border: 3px solid; border-radius: 10px; font-weight: 800;
+           font-size: 26px; letter-spacing: .06em; opacity: 0; transform: rotate(-12deg); pointer-events: none; }
+  .stamp.apply { left: 22px; color: var(--apply); } .stamp.skip { right: 22px; color: var(--skip); transform: rotate(12deg); }
+  .actions { display: flex; justify-content: center; align-items: center; gap: 22px; padding-top: 14px; }
+  .round { width: 64px; height: 64px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow);
+           display: grid; place-items: center; }
+  .round.small { width: 48px; height: 48px; }
+  .round svg { width: 30px; height: 30px; } .round.small svg { width: 22px; height: 22px; }
+  .round.skip { color: var(--skip); } .round.apply { color: var(--apply); } .round.later { color: var(--later); }
+  .round:active { transform: scale(.94); }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
+  /* sheet */
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; z-index: 20; }
+  .sheet[hidden] { display: none; }
+  .sheet-body { background: var(--surface); width: 100%; max-height: 88%; overflow-y: auto; border-radius: 20px 20px 0 0;
+                padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .sheet-body h3 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .pre { white-space: pre-wrap; font-size: 14.5px; }
+  /* lists */
+  .section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 8px; }
+  .item { background: var(--surface); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .item .t { font-weight: 600; } .item .s { color: var(--muted); font-size: 13.5px; }
+  .item .blocker { margin: 8px 0; font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btn { padding: 8px 14px; border-radius: 10px; background: var(--surface-2); font-size: 14px; text-decoration: none; color: var(--text); display: inline-block; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.ok { background: var(--apply); color: #fff; }
+  label.q { display: block; font-size: 14px; margin-top: 10px; }
+  textarea, input[type=password], input[type=text] { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--surface-2);
+           border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 4px; }
+  textarea.code { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 340px; }
+  .muted { color: var(--muted); font-size: 13.5px; }
+  .toast { position: fixed; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 30;
+           background: var(--text); color: var(--bg); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px;
+           box-shadow: var(--shadow); }
+  .toast[hidden] { display: none; }
+  .toast span { flex: 1; font-size: 14.5px; }
+  .toast button { color: var(--bg); font-weight: 700; padding: 4px 8px; }
+  /* login */
+  .login { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; padding: 24px; z-index: 40; }
+  .login[hidden] { display: none; }
+  .login form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+  .login img { width: 72px; height: 72px; border-radius: 18px; margin: 0 auto; }
+  .login .err { color: var(--skip); font-size: 14px; min-height: 20px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 id="title">Jobs</h1>
+    <span class="pill" id="workerPill" hidden></span>
+    <button class="icon-btn" id="refreshBtn" aria-label="Refresh">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+    </button>
+  </header>
+  <div class="banner" id="waking" hidden>⏳ Waking up the server… (up to a minute after a quiet spell)</div>
+  <div class="banner warn" id="offline" hidden></div>
+  <div class="banner warn" id="macState" hidden></div>
+  <main>
+    <section class="view" id="swipe">
+      <div class="deck" id="deck"></div>
+      <div class="actions">
+        <button class="round skip" id="skipBtn" aria-label="Skip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <button class="round small later" id="laterBtn" aria-label="Later">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+        </button>
+        <button class="round apply" id="applyBtn" aria-label="Apply">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </button>
+      </div>
+    </section>
+    <section class="view" id="activity" hidden></section>
+    <section class="view" id="me" hidden></section>
+  </main>
+  <nav>
+    <button data-tab="swipe" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6"/></svg>Jobs
+    </button>
+    <button data-tab="activity">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Activity
+      <span class="badge" id="badge" hidden></span>
+    </button>
+    <button data-tab="me">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Me
+    </button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet" hidden><div class="sheet-body" id="sheetBody"></div></div>
+<div class="toast" id="toast" hidden><span id="toastText"></span><button id="undoBtn">Undo</button></div>
+
+<div class="login" id="login" hidden>
+  <form id="loginForm" autocomplete="on">
+    <img src="icon-192.png" alt="">
+    <h2 style="margin:4px 0 0">Job Swipe</h2>
+    <div class="muted">Swipe right to apply, left to skip.</div>
+    <div id="googleBtn" style="display:flex;justify-content:center;min-height:44px;margin-top:8px"></div>
+    <div class="muted" id="loginBusy" hidden>Signing in… this can take up to a minute after a quiet spell.</div>
+    <div class="err" id="loginErr"></div>
+  </form>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const UNDO_MS = 6000;
+
+// ---------- small storage helpers (the phone keeps cards + swipes while the Mac is unreachable) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("jc." + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("jc." + k, JSON.stringify(v)); } catch {} },
+};
+let cards = store.get("cards", []);
+let pending = store.get("pending", []);         // [{id, action, sendAfter}]
+let online = true;
+let lastSwipe = null;
+
+class AuthError extends Error {}
+const API = window.JOB_SWIPE.api.replace(/\/$/, "");
+let token = store.get("token", "");
+let inFlight = 0, wakeTimer;
+async function api(path, opts = {}) {
+  // The free server sleeps after a quiet spell; the first request then takes up to a minute.
+  inFlight++;
+  clearTimeout(wakeTimer);
+  wakeTimer = setTimeout(() => { if (inFlight) { const w = $("#waking"); w.hidden = false; } }, 2500);
+  try {
+    const res = await fetch(API + path, {
+      ...opts,
+      headers: {
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+        ...(opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+        ...(opts.headers || {}),
+      },
+    });
+    if (res.status === 401) { showLogin(); throw new AuthError("login"); }
+    const type = res.headers.get("content-type") || "";
+    const data = type.includes("json") ? await res.json() : opts.raw ? await res.blob() : null;
+    if (!res.ok) throw new Error(data?.error || `Error ${res.status}`);
+    return data;
+  } finally {
+    if (--inFlight === 0) { clearTimeout(wakeTimer); $("#waking").hidden = true; }
+  }
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
+
+function setOnline(ok) {
+  online = ok;
+  const n = pending.length;
+  const el = $("#offline");
+  el.hidden = ok && n === 0;
+  el.textContent = ok ? `Sending ${n} swipe${n === 1 ? "" : "s"}…`
+    : `No connection. Your swipes are saved here${n ? ` (${n} waiting)` : ""} and sent when you're back online.`;
+}
+
+// ---------- login ----------
+let googleLoaded = false;
+function showLogin() {
+  token = ""; store.set("token", "");
+  $("#login").hidden = false;
+  if (googleLoaded) return;
+  googleLoaded = true;
+  const s = document.createElement("script");
+  s.src = "https://accounts.google.com/gsi/client";
+  s.async = true;
+  s.onload = () => {
+    google.accounts.id.initialize({ client_id: window.JOB_SWIPE.googleClientId, callback: onGoogle });
+    google.accounts.id.renderButton($("#googleBtn"), { theme: "filled_black", shape: "pill", size: "large", text: "continue_with" });
+  };
+  s.onerror = () => { googleLoaded = false; $("#loginErr").textContent = "Couldn't load Google sign-in. Check the connection."; };
+  document.head.appendChild(s);
+}
+async function onGoogle({ credential }) {
+  $("#loginErr").textContent = "";
+  $("#loginBusy").hidden = false;
+  try {
+    const r = await post("/api/auth/google", { credential });
+    token = r.token; store.set("token", token);
+    $("#login").hidden = true;
+    refreshAll();
+  } catch (err) { $("#loginErr").textContent = err instanceof AuthError ? "Sign-in failed." : err.message; }
+  finally { $("#loginBusy").hidden = true; }
+}
+$("#loginForm").addEventListener("submit", e => e.preventDefault());
+
+// ---------- deck ----------
+const deck = $("#deck");
+function renderDeck() {
+  const hidden = new Set(pending.map(p => p.id));
+  const list = cards.filter(c => !hidden.has(c.id));
+  deck.innerHTML = "";
+  if (!list.length) {
+    deck.innerHTML = `<div class="empty"><div><div style="font-size:42px">🎉</div><p><b>No jobs waiting.</b></p>
+      <p class="muted">New matches arrive after your Mac checks the job boards — tap refresh to look again.</p></div></div>`;
+    return;
+  }
+  list.slice(0, 3).reverse().forEach((c, i, arr) => {
+    const depth = arr.length - 1 - i;
+    const el = document.createElement("div");
+    el.className = "card" + (depth === 1 ? " back1" : depth === 2 ? " back2" : "");
+    el.dataset.id = c.id;
+    const score = c.score ?? 0;
+    const flags = (c.redFlags || "").trim();
+    el.innerHTML = `
+      <div class="stamp apply">APPLY</div><div class="stamp skip">SKIP</div>
+      <div class="card-top">
+        <div class="score ${score >= 8 ? "" : score >= 6 ? "mid" : "low"}">${esc(c.score ?? "?")}</div>
+        <div style="flex:1;min-width:0"><h2>${esc(c.title)}</h2><div class="company">${esc(c.company)}</div></div>
+      </div>
+      <div class="chips">
+        ${c.location ? `<span class="chip">📍 ${esc(c.location)}</span>` : ""}
+        ${c.salary && c.salary !== "not shown" ? `<span class="chip">💰 ${esc(c.salary)}</span>` : ""}
+        ${c.cv ? `<span class="chip">📄 CV: ${esc(c.cv)}</span>` : ""}
+        ${c.track === "ai" ? `<span class="chip">🤖 AI work</span>` : ""}
+        ${c.linkedin ? `<span class="chip warn">LinkedIn: you'll apply yourself</span>` : ""}
+      </div>
+      <div class="why">
+        ${c.reasons ? `<p>${esc(c.reasons)}</p>` : ""}
+        ${flags && flags.toLowerCase() !== "none" ? `<p class="flags">⚠️ ${esc(flags)}</p>` : ""}
+        ${c.description ? `<p class="muted">${esc(c.description.slice(0, 700))}</p>` : ""}
+      </div>
+      <div class="hint">Tap for details · swipe right to apply</div>`;
+    deck.appendChild(el);
+    if (depth === 0) attachDrag(el, c);
+  });
+}
+
+function attachDrag(el, card) {
+  let sx = 0, sy = 0, dx = 0, dy = 0, dragging = false, moved = false;
+  const stampA = el.querySelector(".stamp.apply"), stampS = el.querySelector(".stamp.skip");
+  el.addEventListener("pointerdown", e => {
+    dragging = true; moved = false; sx = e.clientX; sy = e.clientY; dx = dy = 0;
+    el.setPointerCapture(e.pointerId); el.classList.remove("anim");
+  });
+  el.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    dx = e.clientX - sx; dy = e.clientY - sy;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+    el.style.transform = `translate(${dx}px, ${dy * .3}px) rotate(${dx / 18}deg)`;
+    stampA.style.opacity = Math.max(0, Math.min(1, dx / 90));
+    stampS.style.opacity = Math.max(0, Math.min(1, -dx / 90));
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) { openDetails(card); el.style.transform = ""; return; }
+    if (dx > 110) fling(el, card, "apply");
+    else if (dx < -110) fling(el, card, "skip");
+    else { el.classList.add("anim"); el.style.transform = ""; stampA.style.opacity = stampS.style.opacity = 0; }
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+}
+
+function fling(el, card, action) {
+  el.classList.add("anim");
+  const x = action === "apply" ? window.innerWidth * 1.3 : -window.innerWidth * 1.3;
+  el.style.transform = `translate(${x}px, 40px) rotate(${x / 20}deg)`;
+  el.style.opacity = "0";
+  if (navigator.vibrate) navigator.vibrate(12);
+  setTimeout(() => swipe(card, action), 220);
+}
+
+function swipe(card, action) {
+  pending.push({ id: card.id, action, sendAfter: Date.now() + UNDO_MS });
+  store.set("pending", pending);
+  lastSwipe = card.id;
+  renderDeck();
+  toast(action === "apply"
+    ? `✓ ${card.company}: your Mac will apply` + (card.linkedin ? " (LinkedIn → you)" : "")
+    : `✕ Skipped ${card.company}`);
+  setTimeout(flush, UNDO_MS + 200);
+}
+
+function topCard() {
+  const hidden = new Set(pending.map(p => p.id));
+  return cards.find(c => !hidden.has(c.id));
+}
+$("#applyBtn").onclick = () => { const c = topCard(); const el = deck.querySelector(".card:last-child"); if (c && el) fling(el, c, "apply"); };
+$("#skipBtn").onclick = () => { const c = topCard(); const el = deck.querySelector(".card:last-child"); if (c && el) fling(el, c, "skip"); };
+$("#laterBtn").onclick = () => {
+  const c = topCard(); if (!c) return;
+  cards = cards.filter(x => x.id !== c.id).concat([c]);        // to the back of the pile (this phone only)
+  store.set("cards", cards); renderDeck();
+};
+
+// ---------- undo toast ----------
+let toastTimer;
+function toast(text, canUndo = true) {
+  $("#toastText").textContent = text;
+  $("#undoBtn").hidden = !canUndo;
+  $("#toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("#toast").hidden = true, canUndo ? UNDO_MS : 3000);
+}
+$("#undoBtn").onclick = () => {
+  const i = pending.findIndex(p => p.id === lastSwipe && p.sendAfter > Date.now());
+  if (i >= 0) { pending.splice(i, 1); store.set("pending", pending); renderDeck(); }
+  $("#toast").hidden = true;
+};
+
+// ---------- sending swipes ----------
+let flushing = false;
+async function flush() {
+  if (flushing) return;
+  const due = pending.filter(p => p.sendAfter <= Date.now());
+  if (!due.length) { setOnline(online); return; }
+  flushing = true;
+  try {
+    await post("/api/sync", { actions: due.map(p => ({ id: p.id, action: p.action })) });
+    const sent = new Set(due.map(p => p.id));
+    pending = pending.filter(p => !sent.has(p.id));
+    cards = cards.filter(c => !sent.has(c.id));
+    store.set("pending", pending); store.set("cards", cards);
+    setOnline(true);
+    loadMe();
+  } catch (err) { if (!(err instanceof AuthError)) setOnline(false); }
+  finally { flushing = false; }
+}
+setInterval(flush, 15000);
+window.addEventListener("online", flush);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshAll(); });
+
+async function loadCards() {
+  try {
+    cards = await api("/api/cards");
+    store.set("cards", cards);
+    setOnline(true);
+  } catch (err) { if (!(err instanceof AuthError)) setOnline(false); }
+  renderDeck();
+}
+
+// ---------- details sheet ----------
+function openDetails(c) {
+  $("#sheetBody").innerHTML = `
+    <div class="card-top"><div class="score ${(c.score ?? 0) >= 8 ? "" : (c.score ?? 0) >= 6 ? "mid" : "low"}">${esc(c.score ?? "?")}</div>
+      <div><h2 style="margin:0;font-size:20px">${esc(c.title)}</h2><div class="company">${esc(c.company)} · ${esc(c.source)}</div></div></div>
+    <div class="chips" style="margin-top:10px">
+      ${[c.location, c.salary, c.seniority, c.employment, c.language && "ad in " + c.language].filter(Boolean).map(x => `<span class="chip">${esc(x)}</span>`).join("")}
+    </div>
+    <div class="row"><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener">Open the ad ↗</a>
+      ${c.cv ? `<button class="btn" data-viewcv="${esc(c.cv)}">CV: ${esc(c.cv)}</button>` : ""}</div>
+    ${c.reasons ? `<h3>Why it fits</h3><div class="pre">${esc(c.reasons)}</div>` : ""}
+    ${c.redFlags ? `<h3>Red flags</h3><div class="pre">${esc(c.redFlags)}</div>` : ""}
+    ${c.note ? `<h3>Note it will send</h3><div class="pre">${esc(c.note)}</div>` : ""}
+    ${c.description ? `<h3>The ad</h3><div class="pre">${esc(c.description)}</div>` : ""}
+    <div class="row" style="margin-top:18px"><button class="btn" id="closeSheet">Close</button></div>`;
+  $("#sheet").hidden = false;
+  $("#closeSheet").onclick = closeSheet;
+  $("#sheetBody").querySelectorAll("[data-viewcv]").forEach(b => b.onclick = () => viewCv(b.dataset.viewcv));
+}
+function closeSheet() { $("#sheet").hidden = true; }
+$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
+
+// ---------- activity ----------
+async function loadActivity() {
+  const view = $("#activity");
+  let a;
+  try { a = await api("/api/activity"); }
+  catch (err) { if (!(err instanceof AuthError)) view.innerHTML = `<p class="muted">Mac not reachable.</p>`; return; }
+  setBadge(a.needsYou.length);
+  const when = s => s ? new Date(s.replace(" ", "T")).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const needs = a.needsYou.map(j => {
+    const r = j.report || {};
+    const qs = (r.questions || []).filter(Boolean);
+    return `<div class="item" data-id="${j.id}">
+      <div class="t">${esc(j.title)}</div><div class="s">${esc(j.company)} · ${when(j.at)}</div>
+      <div class="blocker">✋ ${esc(r.blocker || r.summary || j.note || "Needs you")}</div>
+      ${qs.map((q, i) => `<label class="q">${esc(q)}<textarea rows="2" data-q="${esc(q)}"></textarea></label>`).join("")}
+      ${qs.length ? `<p class="muted">Answer only with true facts. Tip: answers you'll reuse belong in your profile (Me tab).</p>` : ""}
+      <div class="row">
+        ${qs.length ? `<button class="btn ok" data-act="answers">Send answers & retry</button>` : `<button class="btn" data-act="retry">Retry</button>`}
+        <a class="btn" href="${esc(r.finalUrl || j.url)}" target="_blank" rel="noopener">Open ↗</a>
+        <button class="btn" data-act="applied">I applied myself</button>
+        <button class="btn" data-act="skip">Give up</button>
+      </div></div>`;
+  }).join("");
+  const prog = a.inProgress.map(j => `<div class="item" data-id="${j.id}"><div class="t">${esc(j.title)}</div>
+      <div class="s">${esc(j.company)} · ${j.status === "Applying" ? "⏳ applying now…" : "waiting in line"}</div>
+      ${j.status === "Approved" ? `<div class="row"><button class="btn" data-act="queue">Cancel (back to cards)</button>
+        <button class="btn" data-act="skip">Cancel & skip</button></div>` : ""}</div>`).join("");
+  const done = a.applied.map(j => `<div class="item"><div class="t">${esc(j.title)}</div>
+      <div class="s">${esc(j.company)} · ${when(j.at)}</div>
+      ${j.report?.summary ? `<div class="muted" style="margin-top:4px">${esc(j.report.summary)}</div>` : j.note ? `<div class="muted" style="margin-top:4px">${esc(j.note)}</div>` : ""}</div>`).join("");
+  view.innerHTML = `
+    <div class="banner" style="margin:6px 0 0">Mac: ${esc(macText(a.mac))}</div>
+    <div class="section-title">Needs you (${a.needsYou.length})</div>${needs || `<p class="muted">Nothing — nice.</p>`}
+    <div class="section-title">In progress (${a.inProgress.length})</div>${prog || `<p class="muted">Nothing waiting.</p>`}
+    <div class="section-title">Applied</div>${done || `<p class="muted">No applications yet.</p>`}`;
+  view.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const item = b.closest(".item"), id = item.dataset.id, act = b.dataset.act;
+    b.disabled = true;
+    try {
+      if (act === "answers") {
+        const answers = {};
+        item.querySelectorAll("textarea[data-q]").forEach(t => { if (t.value.trim()) answers[t.dataset.q] = t.value.trim(); });
+        if (!Object.keys(answers).length) { toast("Type at least one answer first.", false); b.disabled = false; return; }
+        await post(`/api/jobs/${id}/answers`, { answers });
+        toast("Sent — your Mac retries it now.", false);
+      } else {
+        await post(`/api/jobs/${id}/resolve`, { action: act });
+      }
+      loadActivity(); loadMe();
+    } catch (err) { if (!(err instanceof AuthError)) toast(err.message, false); b.disabled = false; }
+  });
+}
+function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+}
+// The Mac reports in every minute while it's on; older than 5 minutes = it's off or asleep.
+function macText(mac) {
+  if (!mac || !mac.seen) return "not connected yet (run job serve on the Mac)";
+  const fresh = Date.now() - new Date(mac.seen) < 5 * 60000;
+  return fresh ? (mac.state || "on") : `off or asleep (last seen ${ago(mac.seen)}) — approved jobs wait until it's on`;
+}
+function setBadge(n) { const b = $("#badge"); b.hidden = !n; b.textContent = n; }
+
+// ---------- me ----------
+async function loadMe() {
+  try {
+    const me = await api("/api/me");
+    setBadge(me.needsYou);
+    const pill = $("#workerPill");
+    pill.hidden = false;
+    const st = macText(me.mac);
+    const stuck = /chrome|limit|off|asleep/i.test(st);
+    pill.textContent = me.waiting ? (stuck ? `⏸ ${me.waiting} waiting` : `⏳ ${me.waiting} applying`) : `✓ ${me.appliedToday} today`;
+    const ms = $("#macState");
+    ms.hidden = !stuck;
+    ms.textContent = stuck ? `⏸ Mac: ${st}` : "";
+    return me;
+  } catch { return null; }
+}
+
+async function renderMe() {
+  const view = $("#me");
+  const me = await loadMe();
+  if (!me) { view.innerHTML = `<p class="muted">Mac not reachable.</p>`; return; }
+  let cvs = [], profile = "";
+  try { cvs = await api("/api/cvs"); profile = (await api("/api/profile")).text; } catch {}
+  view.innerHTML = `
+    <div class="item" style="margin-top:8px"><div class="t">${esc(me.name)}</div>
+      <div class="s">${me.queued} jobs to swipe · ${me.appliedToday} applied today · ${me.needsYou} need you</div>
+      <div class="s">Mac: ${esc(macText(me.mac))}</div></div>
+    <div class="section-title">CVs</div>
+    ${cvs.map(c => `<div class="item"><div class="t">${esc(c.key)}</div>
+      <div class="s">${c.exists ? `${(c.size / 1024).toFixed(0)} KB · ${new Date(c.modified).toLocaleDateString()}` : "missing"}</div>
+      <div class="row">${c.exists ? `<button class="btn" data-viewcv="${esc(c.key)}">View</button>` : ""}
+        <label class="btn primary">Upload PDF<input type="file" accept="application/pdf" data-cv="${esc(c.key)}" hidden></label></div></div>`).join("")}
+    <p class="muted">Uploading replaces that CV. Your Mac picks it up and keeps its own copy (the old one goes to data/cv-backups).</p>
+    <div class="section-title">Profile (profile.json)</div>
+    <p class="muted">The only facts Claude may use in applications. Keep it true. Add answers you give often under "screeningAnswers".</p>
+    <textarea class="code" id="profileText" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+    <div class="row"><button class="btn ok" id="saveProfile">Save profile</button></div>
+    <div class="section-title">Account</div>
+    <div class="row"><button class="btn" id="logout">Log out</button></div>`;
+  $("#profileText").value = profile;
+  view.querySelectorAll("[data-viewcv]").forEach(b => b.onclick = () => viewCv(b.dataset.viewcv));
+  view.querySelectorAll("input[data-cv]").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try { await api(`/api/cvs/${encodeURIComponent(inp.dataset.cv)}`, { method: "POST", body: fd }); toast("CV uploaded.", false); renderMe(); }
+    catch (err) { if (!(err instanceof AuthError)) toast(err.message, false); }
+  });
+  $("#saveProfile").onclick = async () => {
+    try { await api("/api/profile", { method: "PUT", body: JSON.stringify({ text: $("#profileText").value }) }); toast("Profile saved.", false); }
+    catch (err) { if (!(err instanceof AuthError)) toast(err.message, false); }
+  };
+  $("#logout").onclick = async () => { try { await post("/api/logout", {}); } catch {} showLogin(); };
+}
+
+async function viewCv(key) {
+  const w = window.open("", "_blank");   // opened right away, so the tap isn't blocked as a pop-up
+  try {
+    const blob = await api(`/api/cvs/${encodeURIComponent(key)}`, { raw: true });
+    const url = URL.createObjectURL(blob);
+    if (w) w.location.href = url; else location.href = url;
+  } catch (err) { if (w) w.close(); if (!(err instanceof AuthError)) toast(err.message, false); }
+}
+
+// ---------- tabs ----------
+const titles = { swipe: "Jobs", activity: "Activity", me: "Me" };
+let tab = "swipe";
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== tab);
+  $("#title").textContent = titles[tab];
+  if (tab === "activity") loadActivity();
+  if (tab === "me") renderMe();
+});
+$("#refreshBtn").onclick = () => refreshAll();
+
+async function refreshAll() {
+  await flush();
+  if (tab === "swipe") await loadCards();
+  if (tab === "activity") await loadActivity();
+  if (tab === "me") await renderMe();
+  loadMe();
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+renderDeck();
+if (!token) showLogin(); else refreshAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Render Blueprint: New → Blueprint → pick this repo. Render asks for the values marked sync: false.
+services:
+  - type: web
+    name: job-swipe-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    healthCheckPath: /api/health
+    envVars:
+      - key: ConnectionStrings__Db        # Neon connection string (the postgresql://… link is fine)
+        sync: false
+      - key: Auth__AllowedEmail           # the only Google account that may sign in
+        sync: false
+      - key: Machine__Key                 # printed by `job serve setup` on the Mac
+        sync: false
+      - key: Google__ClientId
+        value: 940393084228-rff6js1gf4k50k4sj5pp159fv7abqgcd.apps.googleusercontent.com
+      - key: Cors__Origins
+        value: https://nurpacqiao.github.io
