@@ -30,6 +30,7 @@ public static class UserApi
             var json = await db.ScalarAsync<string>($"""
                 SELECT json_build_object(
                     'mac',          (SELECT json_build_object('state', value::json->>'state', 'seen', updated_at) FROM kv WHERE key = 'mac'),
+                    'search',       (SELECT json_build_object('summary', value::json->>'summary', 'ok', (value::json->>'ok')::bool, 'at', updated_at) FROM kv WHERE key = 'search'),
                     'queued',       count(*) FILTER (WHERE status = 'Queued'),
                     'waiting',      count(*) FILTER (WHERE status IN ('Approved', 'Applying')),
                     'needsYou',     count(*) FILTER (WHERE status = 'NeedsYou'),

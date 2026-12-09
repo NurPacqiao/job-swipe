@@ -7,6 +7,7 @@ namespace JobSwipe.Api;
 ///   jobs     – one card per job (the Mac's job id), its status and what the Mac reported
 ///   kv       – profile.json text, the Mac's last heartbeat
 ///   cvs      – CV PDFs by key (fullstack, backend, …)
+///   files    – the cloud job search's memory (jobs.db: every offer seen, so nothing is shown twice) + notes.json
 ///   sessions – sign-in tokens (only their SHA-256 hash)
 /// </summary>
 public static class Db
@@ -37,6 +38,11 @@ public static class Db
                 key        text PRIMARY KEY,
                 content    bytea NOT NULL,
                 sha256     text NOT NULL,
+                updated_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE TABLE IF NOT EXISTS files (
+                name       text PRIMARY KEY,
+                content    bytea NOT NULL,
                 updated_at timestamptz NOT NULL DEFAULT now()
             );
             CREATE TABLE IF NOT EXISTS sessions (

@@ -191,6 +191,7 @@ let cards = store.get("cards", []);
 let pending = store.get("pending", []);         // [{id, action, sendAfter}]
 let online = true;
 let lastSwipe = null;
+let lastSearch = store.get("search", null);
 
 class AuthError extends Error {}
 const API = window.JOB_SWIPE.api.replace(/\/$/, "");
@@ -268,7 +269,7 @@ function renderDeck() {
   deck.innerHTML = "";
   if (!list.length) {
     deck.innerHTML = `<div class="empty"><div><div style="font-size:42px">🎉</div><p><b>No jobs waiting.</b></p>
-      <p class="muted">New matches arrive after your Mac checks the job boards — tap refresh to look again.</p></div></div>`;
+      <p class="muted">The job boards are checked every few hours${lastSearch ? ` (last: ${esc(searchText(lastSearch))})` : ""}. New matches show up here.</p></div></div>`;
     return;
   }
   list.slice(0, 3).reverse().forEach((c, i, arr) => {
@@ -491,6 +492,11 @@ function macText(mac) {
   const fresh = Date.now() - new Date(mac.seen) < 5 * 60000;
   return fresh ? (mac.state || "on") : `off or asleep (last seen ${ago(mac.seen)}) — approved jobs wait until it's on`;
 }
+// The cloud job search runs on a schedule (GitHub Actions) and reports what it found.
+function searchText(search) {
+  if (!search || !search.at) return "not run yet";
+  return `checked ${ago(search.at)}${search.summary ? " · " + search.summary : ""}${search.ok === false ? " (had problems)" : ""}`;
+}
 function setBadge(n) { const b = $("#badge"); b.hidden = !n; b.textContent = n; }
 
 // ---------- me ----------
@@ -498,6 +504,10 @@ async function loadMe() {
   try {
     const me = await api("/api/me");
     setBadge(me.needsYou);
+    if (me.search && JSON.stringify(me.search) !== JSON.stringify(lastSearch)) {
+      lastSearch = me.search; store.set("search", lastSearch);
+      if (tab === "swipe") renderDeck();
+    }
     const pill = $("#workerPill");
     pill.hidden = false;
     const st = macText(me.mac);
@@ -519,7 +529,8 @@ async function renderMe() {
   view.innerHTML = `
     <div class="item" style="margin-top:8px"><div class="t">${esc(me.name)}</div>
       <div class="s">${me.queued} jobs to swipe · ${me.appliedToday} applied today · ${me.needsYou} need you</div>
-      <div class="s">Mac: ${esc(macText(me.mac))}</div></div>
+      <div class="s">Mac: ${esc(macText(me.mac))}</div>
+      <div class="s">Job search: ${esc(searchText(me.search))}</div></div>
     <div class="section-title">CVs</div>
     ${cvs.map(c => `<div class="item"><div class="t">${esc(c.key)}</div>
       <div class="s">${c.exists ? `${(c.size / 1024).toFixed(0)} KB · ${new Date(c.modified).toLocaleDateString()}` : "missing"}</div>

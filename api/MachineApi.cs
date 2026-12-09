@@ -14,6 +14,7 @@ public static class MachineApi
 {
     private static readonly string[] SeedStatuses = ["Queued", "Approved", "NeedsYou", "Applied"];
     private static readonly string[] ReportStatuses = ["Applied", "NeedsYou", "Approved"];
+    private static readonly string[] AllowedFiles = ["jobs.db", "notes.json"];
 
     public static void Map(WebApplication app)
     {
@@ -50,14 +51,16 @@ public static class MachineApi
             return Results.Ok(new { ok = true, gone });
         });
 
-        m.MapGet("/changes", async (DateTime? since, NpgsqlDataSource db) =>
+        // all=false: your swipes / cancels / answers (for the Mac). all=true: every status change (for the cloud search's memory).
+        m.MapGet("/changes", async (DateTime? since, bool? all, NpgsqlDataSource db) =>
         {
             var list = new List<object>();
             DateTime? cursor = since;
-            await using (var cmd = db.Cmd("""
-                SELECT id, status, answers::text, user_changed_at FROM jobs
-                WHERE user_changed_at IS NOT NULL AND (@since::timestamptz IS NULL OR user_changed_at > @since)
-                ORDER BY user_changed_at
+            var col = all == true ? "status_at" : "user_changed_at";
+            await using (var cmd = db.Cmd($"""
+                SELECT id, status, answers::text, {col} FROM jobs
+                WHERE {col} IS NOT NULL AND (@since::timestamptz IS NULL OR {col} > @since)
+                ORDER BY {col}
                 """, ("since", since is null ? null : DateTime.SpecifyKind(since.Value, DateTimeKind.Utc))))
             await using (var r = await cmd.ExecuteReaderAsync())
                 while (await r.ReadAsync())
@@ -89,6 +92,43 @@ public static class MachineApi
                 WHERE id = @id AND status IN ('Applying', 'Approved', 'NeedsYou')
                 """, ("s", body.Status), ("n", body.Note), ("r", body.Report is null ? null : new Jsonb(body.Report.ToJsonString())), ("id", id));
             return Results.Ok(new { ok = changed == 1 });
+        });
+
+        // One card with everything (the Mac needs it to apply to a job the cloud search found).
+        m.MapGet("/jobs/{id:long}", async (long id, NpgsqlDataSource db) =>
+        {
+            var json = await db.ScalarAsync<string>("""
+                SELECT json_build_object('id', id, 'status', status, 'score', score, 'card', card)::text FROM jobs WHERE id = @id
+                """, ("id", id));
+            return json is null ? Results.NotFound() : Results.Text(json, "application/json");
+        });
+
+        // The cloud job search: what it last did, shown in the app.
+        m.MapPost("/search-status", async (SearchStatus body, NpgsqlDataSource db) =>
+        {
+            await db.SetKvAsync("search", new JsonObject { ["summary"] = body.Summary ?? "", ["ok"] = body.Ok }.ToJsonString());
+            return Results.Ok(new { ok = true });
+        });
+
+        // Small files the cloud job search keeps between runs.
+        m.MapGet("/files/{name}", async (string name, NpgsqlDataSource db) =>
+        {
+            if (!AllowedFiles.Contains(name)) return Results.NotFound();
+            var bytes = await db.ScalarAsync<byte[]>("SELECT content FROM files WHERE name = @n", ("n", name));
+            return bytes is null ? Results.NotFound() : Results.File(bytes, "application/octet-stream");
+        });
+
+        m.MapPut("/files/{name}", async (string name, HttpRequest req, NpgsqlDataSource db) =>
+        {
+            if (!AllowedFiles.Contains(name)) return Results.BadRequest(new { error = "Unknown file." });
+            using var ms = new MemoryStream();
+            await req.Body.CopyToAsync(ms);
+            if (ms.Length == 0) return Results.BadRequest(new { error = "Empty file." });
+            await db.ExecAsync("""
+                INSERT INTO files (name, content, updated_at) VALUES (@n, @c, now())
+                ON CONFLICT (name) DO UPDATE SET content = EXCLUDED.content, updated_at = now()
+                """, ("n", name), ("c", ms.ToArray()));
+            return Results.Ok(new { ok = true, size = ms.Length });
         });
 
         // ---------- profile + CVs (the Mac keeps its copies in sync; SHA-256 tells who changed what) ----------
@@ -136,5 +176,6 @@ public static class MachineApi
     public sealed record Heartbeat(string? State, long? Current);
     public sealed record CardIn(long Id, string Status, int? Score, string? Note, JsonObject? Card);
     public sealed record CardsBody(List<CardIn>? Jobs, List<long>? QueuedIds);
+    public sealed record SearchStatus(string? Summary, bool Ok);
     public sealed record ReportBody(string Status, string? Note, JsonObject? Report);
 }

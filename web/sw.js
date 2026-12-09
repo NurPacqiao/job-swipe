@@ -1,6 +1,6 @@
 // Keeps the app shell on the phone, so the app opens instantly (with your cached cards), even offline.
 // API calls (another origin) are never cached here: the page itself keeps cards and pending swipes in local storage.
-const CACHE = "jobswipe-cloud-v1";
+const CACHE = "jobswipe-cloud-v2";
 const SHELL = ["./", "index.html", "config.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
